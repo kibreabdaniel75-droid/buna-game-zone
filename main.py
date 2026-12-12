@@ -99,11 +99,26 @@ async def webhook(request: Request):
                 "በደህና መጡ! 🎮\n\n"
                 "የሚፈልጉትን ጨዋታ ይምረጡ።\n\n"
                 "🎱 ቡና ቢንጎ\n"
-                "🎯 ቡና ኪኖ\n\n"
+                "🎯 ቡና ኬኖ\n\n"
                 "መልካም ዕድል! 🍀"
             ),
             "reply_markup": keyboard
-        })
+})
+
+await telegram_request("sendMessage", {
+    "chat_id": chat_id,
+    "text": "🎱 ቡና ቢንጎ",
+    "reply_markup": {
+        "inline_keyboard": [
+            [
+                {
+                    "text": "🎱 PLAY BUNA BINGO",
+                    "web_app": {"url": BINGO_URL}
+                }
+            ]
+        ]
+    }
+})
 
     elif text == "ℹ️ ስለ ጨዋታዎች":
 
