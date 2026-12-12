@@ -34,6 +34,53 @@ async def telegram_request(method, data):
         return result
 
 
+async def send_message(chat_id, message, keyboard=None):
+    data = {
+        "chat_id": chat_id,
+        "text": message
+    }
+
+    if keyboard:
+        data["reply_markup"] = keyboard
+
+    await telegram_request("sendMessage", data)
+
+
+async def open_game(chat_id, name, url):
+    await send_message(
+        chat_id,
+        f"🎮 Open {name} below!",
+        {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": f"🚀 OPEN {name}",
+                        "web_app": {"url": url}
+                    }
+                ]
+            ]
+        }
+    )
+
+
+async def open_wallet(chat_id, section):
+    await send_message(
+        chat_id,
+        f"💰 Open Buna Bingo to access your {section}.\n\n"
+        "Your wallet is managed through the Buna Bingo app.",
+        {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": "💰 OPEN BUNA WALLET",
+                        "web_app": {"url": BINGO_URL}
+                    }
+                ]
+            ]
+        }
+    )
+
+
 @app.get("/health")
 async def health():
     return {"status": "Buna Game Zone online"}
@@ -54,22 +101,23 @@ async def webhook(request: Request):
             raise HTTPException(403, "Invalid webhook secret")
 
     update = await request.json()
-
     message = update.get("message", {})
 
     if not message:
         return {"ok": True}
 
     chat_id = message.get("chat", {}).get("id")
-    text = message.get("text", "")
+    text = message.get("text", "").strip()
 
-    if not chat_id:
+    if not chat_id or not text:
         return {"ok": True}
 
-    # MAIN MENU
-    if text.startswith("/start") or text == "🏠 ዋና ማውጫ":
+    # Read Telegram commands, including commands with bot usernames
+    command = text.split()[0].split("@")[0].lower()
 
-        # Persistent keyboard at the bottom
+    # MAIN MENU
+    if command == "/start" or text == "🏠 ዋና ማውጫ":
+
         reply_keyboard = {
             "keyboard": [
                 [
@@ -84,9 +132,9 @@ async def webhook(request: Request):
             "is_persistent": True
         }
 
-        await telegram_request("sendMessage", {
-            "chat_id": chat_id,
-            "text": (
+        await send_message(
+            chat_id,
+            (
                 "☕ እንኳን ወደ ቡና ጌም ዞን "
                 "በደህና መጡ! 🎮\n\n"
                 "የሚፈልጉትን ጨዋታ ይምረጡ።\n\n"
@@ -94,57 +142,80 @@ async def webhook(request: Request):
                 "🎯 ቡና ኬኖ\n\n"
                 "መልካም ዕድል! 🍀"
             ),
-            "reply_markup": reply_keyboard
-        })
+            reply_keyboard
+        )
 
-        # Inline game buttons inside the chat
-        inline_keyboard = {
-            "inline_keyboard": [
-                [
-                    {
-                        "text": "🚀 Open App / አፕ ክፈት",
-                        "web_app": {"url": HOME_URL}
-                    }
-                ],
-                [
-                    {
-                        "text": "🎱 BUNA BINGO",
-                        "web_app": {"url": BINGO_URL}
-                    },
-                    {
-                        "text": "🎯 BUNA KENO",
-                        "web_app": {"url": KENO_URL}
-                    }
+        await send_message(
+            chat_id,
+            "☕ BUNA GAME ZONE\n\n"
+            "Use the Menu button to access games and wallet commands."
+        )
+
+    # GAMES
+    elif command == "/games":
+        await send_message(
+            chat_id,
+            "🎮 CHOOSE YOUR GAME",
+            {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "🎱 BUNA BINGO",
+                            "web_app": {"url": BINGO_URL}
+                        }
+                    ],
+                    [
+                        {
+                            "text": "🎯 BUNA KENO",
+                            "web_app": {"url": KENO_URL}
+                        }
+                    ]
                 ]
-            ]
-        }
+            }
+        )
 
-        await telegram_request("sendMessage", {
-            "chat_id": chat_id,
-            "text": "🎮 CHOOSE YOUR GAME",
-            "reply_markup": inline_keyboard
-        })
+    # BINGO
+    elif command == "/bingo":
+        await open_game(chat_id, "BUNA BINGO", BINGO_URL)
+
+    # KENO
+    elif command == "/keno":
+        await open_game(chat_id, "BUNA KENO", KENO_URL)
+
+    # BALANCE
+    elif command == "/balance":
+        await open_wallet(chat_id, "balance")
+
+    # DEPOSIT
+    elif command == "/deposit":
+        await open_wallet(chat_id, "deposit")
+
+    # WITHDRAW
+    elif command == "/withdraw":
+        await open_wallet(chat_id, "withdrawal")
+
+    # TRANSACTION HISTORY
+    elif command == "/history":
+        await open_wallet(chat_id, "transaction history")
 
     # ABOUT GAMES
-    elif text == "ℹ️ ስለ ጨዋታዎች":
-
-        await telegram_request("sendMessage", {
-            "chat_id": chat_id,
-            "text": (
+    elif command == "/about" or text == "ℹ️ ስለ ጨዋታዎች":
+        await send_message(
+            chat_id,
+            (
                 "☕ ቡና ጌም ዞን\n\n"
                 "🎱 ቡና ቢንጎ\n"
                 "🎯 ቡና ኪኖ\n\n"
                 "ከምናሌው የሚፈልጉትን "
                 "ጨዋታ ይምረጡ።"
             )
-        })
+        )
 
     # SUPPORT
-    elif text == "📞 ድጋፍ":
-
-        await telegram_request("sendMessage", {
-            "chat_id": chat_id,
-            "text": "ለእገዛ @bunabingoosupport ያነጋግሩ።"
-        })
+    elif command == "/support" or text == "📞 ድጋፍ":
+        await send_message(
+            chat_id,
+            "ለእገዛ @bunabingoosupport ያነጋግሩ።"
+        )
 
     return {"ok": True}
