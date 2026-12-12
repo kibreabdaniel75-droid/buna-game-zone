@@ -1,1 +1,160 @@
 
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buna Game Zone</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #080808;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+}
+
+header {
+    text-align: center;
+    padding: 35px 15px 25px;
+}
+
+.logo {
+    color: #d6ad55;
+    font-size: 30px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.subtitle {
+    color: #aaa;
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.container {
+    max-width: 650px;
+    margin: auto;
+    padding: 15px;
+}
+
+.section-title {
+    color: #d6ad55;
+    font-size: 18px;
+    margin: 15px 0;
+}
+
+.games {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+}
+
+.game {
+    background: #171717;
+    border: 1px solid #383027;
+    border-radius: 16px;
+    padding: 22px 12px;
+    text-align: center;
+    text-decoration: none;
+    color: white;
+    transition: 0.2s;
+}
+
+.game:active {
+    transform: scale(0.97);
+}
+
+.game-icon {
+    font-size: 43px;
+    margin-bottom: 15px;
+}
+
+.game h2 {
+    font-size: 17px;
+    color: #e2b957;
+    margin-bottom: 9px;
+}
+
+.game p {
+    color: #999;
+    font-size: 12px;
+    margin-bottom: 17px;
+}
+
+.play {
+    display: block;
+    background: linear-gradient(135deg, #e3bd64, #a77b2b);
+    color: #080808;
+    padding: 11px;
+    border-radius: 9px;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+footer {
+    text-align: center;
+    color: #777;
+    padding: 35px 10px;
+    font-size: 12px;
+}
+
+@media (max-width: 350px) {
+    .games {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">☕ BUNA</div>
+    <h1 style="color:#d6ad55; margin-top:5px;">
+        GAME ZONE
+    </h1>
+    <p class="subtitle">
+        ወደ ቡና ጌም ዞን እንኳን በደህና መጡ!
+    </p>
+</header>
+
+<main class="container">
+
+    <h2 class="section-title">🎮 ጨዋታዎቻችን</h2>
+
+    <div class="games">
+
+        <a class="game" href="https://t.me/BunaBingoGameBot">
+            <div class="game-icon">🎱</div>
+            <h2>ቡና ቢንጎ</h2>
+            <p>BUNA BINGO</p>
+            <span class="play">ጨዋታ ክፈት</span>
+        </a>
+
+        <a class="game" href="https://keno-ndad.onrender.com">
+            <div class="game-icon">🎯</div>
+            <h2>ቡና ኪኖ</h2>
+            <p>BUNA KENO</p>
+            <span class="play">ጨዋታ ክፈት</span>
+        </a>
+
+    </div>
+
+</main>
+
+<footer>
+    ☕ BUNA GAME ZONE
+    <br><br>
+    © 2026 All Rights Reserved
+</footer>
+
+</body>
+</html>
+
