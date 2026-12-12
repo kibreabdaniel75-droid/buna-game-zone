@@ -75,17 +75,12 @@ async def webhook(request: Request):
                         "text": "🚀 አፕ ክፈት / Open App",
                         "web_app": {"url": HOME_URL}
                     }
-                ],
                 [
-                    {
-                        "text": "🎱 ቡና ቢንጎ",
-                        "web_app": {"url": BINGO_URL}
-                    },
-                    {
-                        "text": "🎯 ቡና ኪኖ",
-                        "web_app": {"url": KENO_URL}
-                    }
-                ],
+    {
+        "text": "🎯 ቡና ኬኖ",
+        "web_app": {"url": KENO_URL}
+    }
+],
                 [
                     {"text": "ℹ️ ስለ ጨዋታዎች"}
                 ],
