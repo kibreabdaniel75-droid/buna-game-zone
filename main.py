@@ -68,29 +68,32 @@ async def webhook(request: Request):
 
     if text.startswith("/start") or text == "🏠 ዋና ማውጫ":
 
-        keyboard = {
-            "keyboard": [
-                [
-                    {
-                        "text": "🚀 አፕ ክፈት / Open App",
-                        "web_app": {"url": HOME_URL}
-                    }
-                [
-    {
-        "text": "🎯 ቡና ኬኖ",
-        "web_app": {"url": KENO_URL}
-    }
-],
-                [
-                    {"text": "ℹ️ ስለ ጨዋታዎች"}
-                ],
-                [
-                    {"text": "📞 ድጋፍ"}
-                ]
-            ],
-            "resize_keyboard": True,
-            "is_persistent": True
-        }
+        
+keyboard = {
+    "keyboard": [
+        [
+            {
+                "text": "🚀 አፕ ክፈት / Open App",
+                "web_app": {"url": HOME_URL}
+            }
+        ],
+        [
+            {
+                "text": "🎯 ቡና ኬኖ",
+                "web_app": {"url": KENO_URL}
+            }
+        ],
+        [
+            {"text": "ℹ️ ስለ ጨዋታዎች"}
+        ],
+        [
+            {"text": "📞 ድጋፍ"}
+        ]
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True
+}
+
 
         await telegram_request("sendMessage", {
             "chat_id": chat_id,
