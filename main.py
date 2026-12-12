@@ -66,27 +66,18 @@ async def webhook(request: Request):
     if not chat_id:
         return {"ok": True}
 
+    # MAIN MENU
     if text.startswith("/start") or text == "🏠 ዋና ማውጫ":
 
-        keyboard = {
+        # Persistent keyboard at the bottom
+        reply_keyboard = {
             "keyboard": [
                 [
-                    {
-                        "text": "🚀 አፕ ክፈት / Open App",
-                        "web_app": {"url": HOME_URL}
-                    }
-                ],
-                [
-                    {
-                        "text": "🎯 ቡና ኬኖ",
-                        "web_app": {"url": KENO_URL}
-                    }
-                ],
-                [
-                    {"text": "ℹ️ ስለ ጨዋታዎች"}
-                ],
-                [
+                    {"text": "ℹ️ ስለ ጨዋታዎች"},
                     {"text": "📞 ድጋፍ"}
+                ],
+                [
+                    {"text": "🏠 ዋና ማውጫ"}
                 ]
             ],
             "resize_keyboard": True,
@@ -103,24 +94,38 @@ async def webhook(request: Request):
                 "🎯 ቡና ኬኖ\n\n"
                 "መልካም ዕድል! 🍀"
             ),
-            "reply_markup": keyboard
+            "reply_markup": reply_keyboard
         })
+
+        # Inline game buttons inside the chat
+        inline_keyboard = {
+            "inline_keyboard": [
+                [
+                    {
+                        "text": "🚀 Open App / አፕ ክፈት",
+                        "web_app": {"url": HOME_URL}
+                    }
+                ],
+                [
+                    {
+                        "text": "🎱 BUNA BINGO",
+                        "web_app": {"url": BINGO_URL}
+                    },
+                    {
+                        "text": "🎯 BUNA KENO",
+                        "web_app": {"url": KENO_URL}
+                    }
+                ]
+            ]
+        }
 
         await telegram_request("sendMessage", {
             "chat_id": chat_id,
-            "text": "🎱 ቡና ቢንጎ",
-            "reply_markup": {
-                "inline_keyboard": [
-                    [
-                        {
-                            "text": "🎱 PLAY BUNA BINGO",
-                            "web_app": {"url": BINGO_URL}
-                        }
-                    ]
-                ]
-            }
+            "text": "🎮 CHOOSE YOUR GAME",
+            "reply_markup": inline_keyboard
         })
 
+    # ABOUT GAMES
     elif text == "ℹ️ ስለ ጨዋታዎች":
 
         await telegram_request("sendMessage", {
@@ -134,6 +139,7 @@ async def webhook(request: Request):
             )
         })
 
+    # SUPPORT
     elif text == "📞 ድጋፍ":
 
         await telegram_request("sendMessage", {
