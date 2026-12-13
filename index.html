@@ -429,14 +429,18 @@ footer {
 </div>
 
 
-        <div class="admin-card">
-            <h3>👥 Player Management</h3>
-            <p>Manage registered wallet players.</p>
-            <button class="wallet-button" style="width:100%;"
-                onclick="adminComingSoon()">
-                Manage Players
-            </button>
-        </div>
+        
+<div class="admin-card">
+    <h3>👥 Player Management</h3>
+    <p>Manage registered wallet players.</p>
+    <button class="wallet-button" style="width:100%;"
+        onclick="openPlayerManagement()">
+        Manage Players
+    </button>
+</div>
+
+<div id="playerManagementSection"></div>
+
 
         <div class="admin-card">
             <h3>💰 Wallet Management</h3>
@@ -1041,11 +1045,151 @@ async function completeWithdrawal(requestId, button) {
 // ADMIN PLACEHOLDER
 // ======================================
 
-function adminComingSoon() {
 
-    telegram?.showAlert(
-        "ይህ የAdmin አገልግሎት በቀጣይ ይገናኛል።"
-    );
+async function openPlayerManagement() {
+    showPage("adminPage");
+
+    const section = document.getElementById("playerManagementSection");
+
+    if (!section) {
+        telegram?.showAlert("Player Management section not found.");
+        return;
+    }
+
+    section.innerHTML = `
+        <h3 style="color:#e2b957;margin-bottom:12px;">👥 Player Management</h3>
+
+        <input
+            id="playerSearchInput"
+            type="text"
+            placeholder="Search Telegram ID or player name"
+            style="width:100%;padding:13px;background:#111;color:white;border:1px solid #d6ad55;border-radius:8px;margin-bottom:10px;"
+        >
+
+        <button onclick="searchAdminPlayers()"
+            style="width:100%;padding:12px;background:#d6ad55;color:black;border:0;border-radius:8px;font-weight:bold;">
+            SEARCH PLAYERS
+        </button>
+
+        <div id="adminPlayerResults" style="margin-top:15px;"></div>
+    `;
+}
+
+async function searchAdminPlayers() {
+    const query = document.getElementById("playerSearchInput")?.value.trim();
+    const results = document.getElementById("adminPlayerResults");
+
+    if (!query) {
+        telegram?.showAlert("Enter a Telegram ID or player name.");
+        return;
+    }
+
+    results.innerHTML = `<p style="color:#d6ad55;">Searching...</p>`;
+
+    try {
+        const response = await fetch(`${API_URL}/api/admin/players/search`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                initData: telegram?.initData || "",
+                query
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.detail || "Search failed");
+        }
+
+        if (!data.players.length) {
+            results.innerHTML = `<p style="color:white;">No players found.</p>`;
+            return;
+        }
+
+        results.innerHTML = "";
+
+        data.players.forEach(player => {
+            const card = document.createElement("div");
+
+            card.style.cssText = `
+                background:#111;
+                border:1px solid #d6ad55;
+                border-radius:10px;
+                padding:14px;
+                margin-bottom:12px;
+                color:white;
+            `;
+
+            const name = document.createElement("h4");
+            name.style.color = "#e2b957";
+            name.textContent = player.telegram_name || "Unknown";
+
+            const details = document.createElement("p");
+            details.style.cssText = "font-size:13px;line-height:1.8;margin:8px 0;";
+            details.textContent =
+                `Telegram ID: ${player.telegram_id}\n` +
+                `Phone: ${player.phone_number || "N/A"}\n` +
+                `Main Balance: ${player.main_balance} ETB\n` +
+                `Bonus Balance: ${player.bonus_balance} ETB\n` +
+                `Status: ${player.is_blocked ? "BLOCKED" : "ACTIVE"}`;
+
+            const action = document.createElement("button");
+            action.textContent = player.is_blocked ? "UNBLOCK PLAYER" : "BLOCK PLAYER";
+            action.style.cssText = `
+                width:100%;
+                padding:11px;
+                margin-top:8px;
+                background:${player.is_blocked ? "#d6ad55" : "#8b2525"};
+                color:white;
+                border:0;
+                border-radius:7px;
+                font-weight:bold;
+            `;
+
+            action.onclick = () => togglePlayerBlock(player.id, !player.is_blocked);
+
+            card.append(name, details, action);
+            results.appendChild(card);
+        });
+
+    } catch (error) {
+        results.innerHTML = `<p style="color:#ff7777;">${error.message}</p>`;
+    }
+}
+
+async function togglePlayerBlock(playerId, blocked) {
+    const action = blocked ? "block" : "unblock";
+
+    if (!confirm(`Are you sure you want to ${action} this player?`)) return;
+
+    try {
+        const response = await fetch(`${API_URL}/api/admin/players/block`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                initData: telegram?.initData || "",
+                player_id: playerId,
+                blocked
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.detail || "Action failed");
+        }
+
+        telegram?.showAlert(data.message);
+        await searchAdminPlayers();
+
+    } catch (error) {
+        telegram?.showAlert(error.message);
+    }
+}
+
+function adminComingSoon() {
+    telegram?.showAlert("This admin feature will be connected soon.");
 }
 
 // ======================================
