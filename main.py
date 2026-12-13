@@ -730,6 +730,169 @@ async def admin_review_deposit(request: Request):
             "result": response.json()
         }
 
+# ==========================================
+# WALLET ADMIN - WITHDRAWAL API
+# ==========================================
+
+@app.post("/api/admin/withdrawals/pending")
+async def admin_pending_withdrawals(request: Request):
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Invalid request body")
+
+    user = verify_telegram_init_data(body.get("initData", ""))
+
+    if not user:
+        raise HTTPException(401, "Invalid Telegram authentication")
+
+    telegram_id = user["id"]
+
+    if not await is_wallet_admin(telegram_id):
+        raise HTTPException(403, "Admin access denied")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+    }
+
+    async with httpx.AsyncClient(timeout=20) as client:
+
+        response = await client.get(
+            f"{SUPABASE_URL}/rest/v1/wallet_withdrawals",
+            params={
+                "status": "eq.pending",
+                "select": "id,player_id,amount,payment_method,account_name,account_number,status,created_at",
+                "order": "created_at.desc",
+                "limit": "50"
+            },
+            headers=headers
+        )
+
+        if response.status_code != 200:
+            raise HTTPException(
+                502,
+                "Could not retrieve pending withdrawals"
+            )
+
+        return {
+            "success": True,
+            "withdrawals": response.json()
+        }
+
+
+@app.post("/api/admin/withdrawals/review")
+async def admin_review_withdrawal(request: Request):
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Invalid request body")
+
+    user = verify_telegram_init_data(body.get("initData", ""))
+
+    if not user:
+        raise HTTPException(401, "Invalid Telegram authentication")
+
+    telegram_id = user["id"]
+
+    if not await is_wallet_admin(telegram_id):
+        raise HTTPException(403, "Admin access denied")
+
+    request_id = body.get("request_id")
+    decision = body.get("decision")
+
+    if not request_id:
+        raise HTTPException(400, "Withdrawal request ID is required")
+
+    if decision not in ("approved", "rejected"):
+        raise HTTPException(400, "Invalid decision")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    async with httpx.AsyncClient(timeout=20) as client:
+
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/review_wallet_withdrawal",
+            headers=headers,
+            json={
+                "p_request_id": request_id,
+                "p_admin_id": telegram_id,
+                "p_decision": decision,
+                "p_note": "Reviewed through Buna Game Zone Admin Panel"
+            }
+        )
+
+        if response.status_code not in (200, 201):
+            raise HTTPException(
+                400,
+                "Withdrawal review failed. Check request status and balance."
+            )
+
+        return {
+            "success": True,
+            "result": response.json()
+        }
+
+
+@app.post("/api/admin/withdrawals/complete")
+async def admin_complete_withdrawal(request: Request):
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Invalid request body")
+
+    user = verify_telegram_init_data(body.get("initData", ""))
+
+    if not user:
+        raise HTTPException(401, "Invalid Telegram authentication")
+
+    telegram_id = user["id"]
+
+    if not await is_wallet_admin(telegram_id):
+        raise HTTPException(403, "Admin access denied")
+
+    request_id = body.get("request_id")
+
+    if not request_id:
+        raise HTTPException(400, "Withdrawal request ID is required")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    async with httpx.AsyncClient(timeout=20) as client:
+
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/complete_wallet_withdrawal",
+            headers=headers,
+            json={
+                "p_request_id": request_id,
+                "p_admin_id": telegram_id,
+                "p_note": "Payment sent and marked paid through Admin Panel"
+            }
+        )
+
+        if response.status_code not in (200, 201):
+            raise HTTPException(
+                400,
+                "Could not complete withdrawal"
+            )
+
+        return {
+            "success": True,
+            "result": response.json()
+        }
+
+
 
 # ==========================================
 # TELEGRAM BOT WEBHOOK
