@@ -8,9 +8,18 @@ import json
 
 from urllib.parse import parse_qsl
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Buna Game Zone")
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://kibreabdaniel75-droid.github.io"
+    ],
+    allow_credentials=False,
+    allow_methods=["POST", "OPTIONS"],
+    allow_headers=["Content-Type"]
+)
 # ==========================================
 # ENVIRONMENT VARIABLES
 # ==========================================
@@ -28,7 +37,8 @@ SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY")
 BINGO_URL = "https://buna-bingo-backend.kibreabdaniel75.workers.dev/"
 KENO_URL = "https://keno-ndad.onrender.com"
 HOME_URL = "https://kibreabdaniel75-droid.github.io/buna-game-zone/"
-
+CHANNEL_USERNAME = "@bunabingoo"
+CHANNEL_URL = "https://t.me/bunabingoo"
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 
@@ -68,7 +78,28 @@ async def send_message(chat_id, message, keyboard=None):
 
     await telegram_request("sendMessage", data)
 
+async def check_channel_membership(telegram_id):
+    result = await telegram_request(
+        "getChatMember",
+        {
+            "chat_id": CHANNEL_USERNAME,
+            "user_id": telegram_id
+        }
+    )
 
+    if not result.get("ok"):
+        return False
+
+    member = result.get("result", {})
+    status = member.get("status")
+
+    return (
+        status in ["creator", "administrator", "member"]
+        or (
+            status == "restricted"
+            and member.get("is_member") is True
+        )
+    )
 # ==========================================
 # GAME LAUNCH
 # ==========================================
@@ -254,157 +285,117 @@ async def wallet_health():
 # AUTOMATIC WALLET REGISTRATION
 # ==========================================
 
+
 @app.post("/api/wallet/register")
 async def register_wallet(request: Request):
 
     if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Wallet database unavailable"
-        )
+        raise HTTPException(503, "Wallet database unavailable")
 
     try:
         body = await request.json()
     except Exception:
         raise HTTPException(400, "Invalid request body")
 
-    init_data = body.get("initData", "")
-
-    user = verify_telegram_init_data(init_data)
+    user = verify_telegram_init_data(
+        body.get("initData", "")
+    )
 
     if not user:
-
         raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired Telegram authentication"
+            401,
+            "Invalid or expired Telegram authentication"
         )
 
     telegram_id = user["id"]
 
-    telegram_name = " ".join(
-        part for part in [
-            user.get("first_name", ""),
-            user.get("last_name", "")
-        ] if part
-    ) or user.get("username", "Telegram Player")
+    # VERIFY CHANNEL MEMBERSHIP
+
+    joined = await check_channel_membership(telegram_id)
+
+    if not joined:
+        raise HTTPException(
+            403,
+            "Please join the Buna channel first"
+        )
 
     headers = {
-        "apikey": SUPABASE_SECRET_KEY,
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=representation"
+        "apikey": SUPABASE_SECRET_KEY
     }
 
     async with httpx.AsyncClient(timeout=20) as client:
 
-        # REGISTER OR FIND PLAYER
+        # FIND EXISTING REGISTERED PLAYER
 
-        player_response = await client.post(
+        response = await client.get(
             f"{SUPABASE_URL}/rest/v1/wallet_players",
             params={
-                "on_conflict": "telegram_id",
-                "select": "id,telegram_id,telegram_name,is_blocked"
+                "telegram_id": f"eq.{telegram_id}",
+                "select": "id,telegram_id,telegram_name,phone_number,is_blocked"
             },
-            headers=headers,
-            json={
-                "telegram_id": telegram_id,
-                "telegram_name": telegram_name
-            }
+            headers=headers
         )
 
-        if player_response.status_code not in (200, 201):
-
+        if response.status_code != 200:
             raise HTTPException(
-                status_code=502,
-                detail="Could not register wallet player"
+                502,
+                "Could not check wallet registration"
             )
 
-        players = player_response.json()
+        players = response.json()
 
-        if not players:
-
+        if not players or not players[0].get("phone_number"):
             raise HTTPException(
-                status_code=502,
-                detail="Player registration failed"
+                403,
+                "Please complete registration through the Telegram bot"
             )
 
         player = players[0]
 
+        if player.get("is_blocked"):
+            raise HTTPException(
+                403,
+                "Your Buna Wallet account is blocked"
+            )
+
         player_id = player["id"]
 
-        # CHECK BLOCK STATUS
+        # FIND EXISTING WALLET
 
-        if player.get("is_blocked"):
-
-            raise HTTPException(
-                status_code=403,
-                detail="Your Buna Wallet account is blocked"
-            )
-
-        # CREATE WALLET IF IT DOES NOT EXIST
-
-        account_response = await client.post(
-            f"{SUPABASE_URL}/rest/v1/wallet_accounts",
-            params={
-                "on_conflict": "player_id"
-            },
-            headers={
-                **headers,
-                "Prefer": "resolution=ignore-duplicates,return=minimal"
-            },
-            json={
-                "player_id": player_id,
-                "main_balance": 0,
-                "bonus_balance": 0
-            }
-        )
-
-        if account_response.status_code not in (200, 201, 204):
-
-            raise HTTPException(
-                status_code=502,
-                detail="Could not create player wallet"
-            )
-
-        # GET CURRENT WALLET BALANCE
-
-        balance_response = await client.get(
+        account_response = await client.get(
             f"{SUPABASE_URL}/rest/v1/wallet_accounts",
             params={
                 "player_id": f"eq.{player_id}",
                 "select": "main_balance,bonus_balance"
             },
-            headers={
-                "apikey": SUPABASE_SECRET_KEY
-            }
+            headers=headers
         )
 
-        if balance_response.status_code != 200:
-
+        if account_response.status_code != 200:
             raise HTTPException(
-                status_code=502,
-                detail="Could not retrieve wallet balance"
+                502,
+                "Could not retrieve wallet"
             )
 
-        balances = balance_response.json()
+        accounts = account_response.json()
 
-        if not balances:
-
+        if not accounts:
             raise HTTPException(
-                status_code=502,
-                detail="Wallet account not found"
+                404,
+                "Wallet account not found"
             )
 
         return {
             "success": True,
-            "message": "Buna Wallet registered successfully",
+            "message": "Wallet verified successfully",
             "player": {
                 "id": player_id,
                 "telegram_id": telegram_id,
-                "name": telegram_name
+                "name": player["telegram_name"]
             },
-            "wallet": balances[0]
+            "wallet": accounts[0]
         }
+    
 
 
 # ==========================================
@@ -415,27 +406,89 @@ async def register_wallet(request: Request):
 async def webhook(request: Request):
 
     if not BOT_TOKEN:
-
-        raise HTTPException(
-            500,
-            "Bot token is missing"
-        )
+        raise HTTPException(500, "Bot token is missing")
 
     if WEBHOOK_SECRET:
-
         supplied_secret = request.headers.get(
-            "X-Telegram-Bot-Api-Secret-Token",
-            ""
+            "X-Telegram-Bot-Api-Secret-Token", ""
         )
 
         if supplied_secret != WEBHOOK_SECRET:
-
-            raise HTTPException(
-                403,
-                "Invalid webhook secret"
-            )
+            raise HTTPException(403, "Invalid webhook secret")
 
     update = await request.json()
+
+    # ======================================
+    # CHANNEL VERIFICATION BUTTON
+    # ======================================
+
+    callback = update.get("callback_query")
+
+    if callback:
+        callback_data = callback.get("data")
+        telegram_user = callback.get("from", {})
+        telegram_id = telegram_user.get("id")
+        chat_id = callback.get("message", {}).get(
+            "chat", {}
+        ).get("id")
+
+        await telegram_request(
+            "answerCallbackQuery",
+            {"callback_query_id": callback["id"]}
+        )
+
+        if callback_data == "verify_channel":
+
+            joined = await check_channel_membership(
+                telegram_id
+            )
+
+            if joined:
+
+                contact_keyboard = {
+                    "keyboard": [
+                        [{
+                            "text": "📱 ስልክ ቁጥሬን አጋራ",
+                            "request_contact": True
+                        }]
+                    ],
+                    "resize_keyboard": True,
+                    "one_time_keyboard": True
+                }
+
+                await send_message(
+                    chat_id,
+                    "✅ የቻናሉ አባልነትዎ ተረጋግጧል!\n\n"
+                    "ምዝገባዎን ለመቀጠል "
+                    "የራስዎን የTelegram ስልክ ቁጥር ያጋሩ።",
+                    contact_keyboard
+                )
+
+            else:
+                await send_message(
+                    chat_id,
+                    "❌ ገና ቻናላችንን አልተቀላቀሉም።\n\n"
+                    "እባክዎ @bunabingoo ይቀላቀሉና "
+                    "እንደገና ይሞክሩ።",
+                    {
+                        "inline_keyboard": [
+                            [{
+                                "text": "📢 ቻናሉን ይቀላቀሉ",
+                                "url": CHANNEL_URL
+                            }],
+                            [{
+                                "text": "✅ ተቀላቅያለሁ",
+                                "callback_data": "verify_channel"
+                            }]
+                        ]
+                    }
+                )
+
+        return {"ok": True}
+
+    # ======================================
+    # NORMAL MESSAGES
+    # ======================================
 
     message = update.get("message", {})
 
@@ -445,7 +498,162 @@ async def webhook(request: Request):
     chat_id = message.get("chat", {}).get("id")
     text = message.get("text", "").strip()
 
-    if not chat_id or not text:
+    if not chat_id:
+        return {"ok": True}
+
+    
+    # ======================================
+    # CONTACT SHARING AND WALLET REGISTRATION
+    # ======================================
+
+    contact = message.get("contact")
+
+    if contact:
+        sender = message.get("from", {})
+        sender_id = sender.get("id")
+
+        # CHECK THAT IT IS THE USER'S OWN CONTACT
+
+        if contact.get("user_id") != sender_id:
+            await send_message(
+                chat_id,
+                "❌ እባክዎ የራስዎን ስልክ ቁጥር ብቻ ያጋሩ።"
+            )
+            return {"ok": True}
+
+        phone_number = contact.get("phone_number")
+
+        if not phone_number:
+            await send_message(
+                chat_id,
+                "❌ የስልክ ቁጥርዎን ማግኘት አልተቻለም።"
+            )
+            return {"ok": True}
+
+        # VERIFY CHANNEL MEMBERSHIP AGAIN
+
+        joined = await check_channel_membership(sender_id)
+
+        if not joined:
+            await send_message(
+                chat_id,
+                "❌ ለመቀጠል ቻናላችንን መቀላቀል አለብዎት።"
+            )
+            return {"ok": True}
+
+        if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+            await send_message(
+                chat_id,
+                "⚠️ የWallet አገልግሎት ለጊዜው አይገኝም።"
+            )
+            return {"ok": True}
+
+        telegram_name = " ".join(
+            part for part in [
+                sender.get("first_name", ""),
+                sender.get("last_name", "")
+            ] if part
+        ) or "Telegram Player"
+
+        headers = {
+            "apikey": SUPABASE_SECRET_KEY,
+            "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=representation"
+        }
+
+        async with httpx.AsyncClient(timeout=20) as client:
+
+            # SAVE PLAYER DETAILS
+
+            player_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/wallet_players",
+                params={
+                    "on_conflict": "telegram_id",
+                    "select": "id,telegram_id,telegram_name,phone_number,is_blocked"
+                },
+                headers=headers,
+                json={
+                    "telegram_id": sender_id,
+                    "telegram_name": telegram_name,
+                    "phone_number": phone_number
+                }
+            )
+
+            if player_response.status_code not in (200, 201):
+                await send_message(
+                    chat_id,
+                    "❌ ምዝገባዎን ማጠናቀቅ አልተቻለም። "
+                    "እባክዎ ቆይተው እንደገና ይሞክሩ።"
+                )
+                return {"ok": True}
+
+            players = player_response.json()
+
+            if not players:
+                await send_message(
+                    chat_id,
+                    "❌ ምዝገባዎ አልተሳካም።"
+                )
+                return {"ok": True}
+
+            player = players[0]
+
+            if player.get("is_blocked"):
+                await send_message(
+                    chat_id,
+                    "⛔ የBuna Wallet መለያዎ ታግዷል። "
+                    "ለእገዛ @bunabingoosupport ያነጋግሩ።"
+                )
+                return {"ok": True}
+
+            player_id = player["id"]
+
+            # CREATE WALLET WITHOUT RESETTING EXISTING BALANCES
+
+            account_response = await client.post(
+                f"{SUPABASE_URL}/rest/v1/wallet_accounts",
+                params={
+                    "on_conflict": "player_id"
+                },
+                headers={
+                    **headers,
+                    "Prefer": "resolution=ignore-duplicates,return=minimal"
+                },
+                json={
+                    "player_id": player_id,
+                    "main_balance": 0,
+                    "bonus_balance": 0
+                }
+            )
+
+            if account_response.status_code not in (200, 201, 204):
+                await send_message(
+                    chat_id,
+                    "⚠️ የWallet መለያዎን መፍጠር አልተቻለም።"
+                )
+                return {"ok": True}
+
+        await send_message(
+            chat_id,
+            "🎉 ምዝገባዎ በተሳካ ሁኔታ ተጠናቋል!\n\n"
+            "✅ የስልክ ቁጥርዎ ተመዝግቧል።\n"
+            "✅ የBuna Wallet መለያዎ ተዘጋጅቷል።\n\n"
+            "አሁን ወደ Buna Game Zone መግባት ይችላሉ።",
+            {
+                "inline_keyboard": [
+                    [{
+                        "text": "🎮 ወደ Buna Game Zone ይግቡ",
+                        "web_app": {"url": HOME_URL}
+                    }]
+                ]
+            }
+        )
+
+        return {"ok": True}
+
+
+    if not text:
         return {"ok": True}
 
     command = text.split()[0].split("@")[0].lower()
@@ -456,58 +664,34 @@ async def webhook(request: Request):
 
     if command == "/start" or text == "🏠 ዋና ማውጫ":
 
-        reply_keyboard = {
-            "keyboard": [
-                [
-                    {"text": "ℹ️ ስለ ጨዋታዎች"},
-                    {"text": "📞 ድጋፍ"}
-                ],
-                [
-                    {"text": "🏠 ዋና ማውጫ"}
-                ]
-            ],
-            "resize_keyboard": True,
-            "is_persistent": True
+        welcome_message = (
+            "👋 ወደ Buna Game Zone እንኳን "
+            "በደህና መጡ!\n\n"
+            "ቀጥለው ለመሄድ መጀመሪያ "
+            "የTelegram ቻናላችንን ይቀላቀሉ።\n\n"
+            "ቻናሉን ከተቀላቀሉ በኋላ "
+            "«ተቀላቅያለሁ» የሚለውን ይጫኑ።\n\n"
+            "✅ ቦቱ የቻናሉን አባልነትዎን ያረጋግጣል።"
+        )
+
+        join_keyboard = {
+            "inline_keyboard": [
+                [{
+                    "text": "📢 ቻናሉን ይቀላቀሉ",
+                    "url": CHANNEL_URL
+                }],
+                [{
+                    "text": "✅ ተቀላቅያለሁ",
+                    "callback_data": "verify_channel"
+                }]
+            ]
         }
 
         await send_message(
             chat_id,
-            (
-                "☕ እንኳን ወደ ቡና ጌም ዞን "
-                "በደህና መጡ! 🎮\n\n"
-                "የሚፈልጉትን ጨዋታ ይምረጡ።\n\n"
-                "🎱 ቡና ቢንጎ\n"
-                "🎯 ቡና ኬኖ\n\n"
-                "መልካም ዕድል! 🍀"
-            ),
-            reply_keyboard
+            welcome_message,
+            join_keyboard
         )
-
-        await send_message(
-            chat_id,
-            "🎮 CHOOSE YOUR GAME",
-            {
-                "inline_keyboard": [
-                    [
-                        {
-                            "text": "🚀 Open App / ዞን ክፈት",
-                            "web_app": {"url": HOME_URL}
-                        }
-                    ],
-                    [
-                        {
-                            "text": "🎱 BUNA BINGO",
-                            "web_app": {"url": BINGO_URL}
-                        },
-                        {
-                            "text": "🎯 BUNA KENO",
-                            "web_app": {"url": KENO_URL}
-                        }
-                    ]
-                ]
-            }
-        )
-
 
     # ======================================
     # GAMES
@@ -517,21 +701,17 @@ async def webhook(request: Request):
 
         await send_message(
             chat_id,
-            "🎮 CHOOSE YOUR GAME",
+            "🎮 የሚፈልጉትን ጨዋታ ይምረጡ።",
             {
                 "inline_keyboard": [
-                    [
-                        {
-                            "text": "🎱 BUNA BINGO",
-                            "web_app": {"url": BINGO_URL}
-                        }
-                    ],
-                    [
-                        {
-                            "text": "🎯 BUNA KENO",
-                            "web_app": {"url": KENO_URL}
-                        }
-                    ]
+                    [{
+                        "text": "🎱 ቡና ቢንጎ",
+                        "web_app": {"url": BINGO_URL}
+                    }],
+                    [{
+                        "text": "🎯 ቡና ኬኖ",
+                        "web_app": {"url": KENO_URL}
+                    }]
                 ]
             }
         )
@@ -541,68 +721,42 @@ async def webhook(request: Request):
     # ======================================
 
     elif command == "/bingo":
-
-        await open_game(
-            chat_id,
-            "BUNA BINGO",
-            BINGO_URL
-        )
+        await open_game(chat_id, "BUNA BINGO", BINGO_URL)
 
     # ======================================
     # KENO
     # ======================================
 
     elif command == "/keno":
-
-        await open_game(
-            chat_id,
-            "BUNA KENO",
-            KENO_URL
-        )
+        await open_game(chat_id, "BUNA KENO", KENO_URL)
 
     # ======================================
     # BALANCE
     # ======================================
 
     elif command == "/balance":
-
-        await wallet_message(
-            chat_id,
-            "balance"
-        )
+        await wallet_message(chat_id, "ቀሪ ሂሳብ")
 
     # ======================================
     # DEPOSIT
     # ======================================
 
     elif command == "/deposit":
-
-        await wallet_message(
-            chat_id,
-            "deposit"
-        )
+        await wallet_message(chat_id, "ገንዘብ ማስገባት")
 
     # ======================================
     # WITHDRAW
     # ======================================
 
     elif command == "/withdraw":
-
-        await wallet_message(
-            chat_id,
-            "withdrawal"
-        )
+        await wallet_message(chat_id, "ገንዘብ ማውጣት")
 
     # ======================================
     # HISTORY
     # ======================================
 
     elif command == "/history":
-
-        await wallet_message(
-            chat_id,
-            "transaction history"
-        )
+        await wallet_message(chat_id, "የግብይት ታሪክ")
 
     # ======================================
     # ABOUT
@@ -612,13 +766,11 @@ async def webhook(request: Request):
 
         await send_message(
             chat_id,
-            (
-                "☕ ቡና ጌም ዞን\n\n"
-                "🎱 ቡና ቢንጎ\n"
-                "🎯 ቡና ኪኖ\n\n"
-                "ከምናሌው የሚፈልጉትን "
-                "ጨዋታ ይምረጡ።"
-            )
+            "☕ ቡና ጌም ዞን\n\n"
+            "🎱 ቡና ቢንጎ\n"
+            "🎯 ቡና ኬኖ\n\n"
+            "ከምናሌው የሚፈልጉትን "
+            "ጨዋታ ይምረጡ።"
         )
 
     # ======================================
