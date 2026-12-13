@@ -485,9 +485,29 @@ async def webhook(request: Request):
 
         await send_message(
             chat_id,
-            "☕ BUNA GAME ZONE\n\n"
-            "Use the Menu button to access games and wallet commands."
+            "🎮 CHOOSE YOUR GAME",
+            {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "🚀 Open App / ዞን ክፈት",
+                            "web_app": {"url": HOME_URL}
+                        }
+                    ],
+                    [
+                        {
+                            "text": "🎱 BUNA BINGO",
+                            "web_app": {"url": BINGO_URL}
+                        },
+                        {
+                            "text": "🎯 BUNA KENO",
+                            "web_app": {"url": KENO_URL}
+                        }
+                    ]
+                ]
+            }
         )
+
 
     # ======================================
     # GAMES
