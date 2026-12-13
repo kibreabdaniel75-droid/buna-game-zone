@@ -1047,7 +1047,7 @@ async function completeWithdrawal(requestId, button) {
 
 
 async function openPlayerManagement() {
-    showPage("adminPage");
+    
 
     const section = document.getElementById("playerManagementSection");
 
@@ -1087,7 +1087,7 @@ async function searchAdminPlayers() {
     results.innerHTML = `<p style="color:#d6ad55;">Searching...</p>`;
 
     try {
-        const response = await fetch(`${API_URL}/api/admin/players/search`, {
+        const response = await fetch("https://buna-game-zone.onrender.com/api/admin/players/search", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
@@ -1164,7 +1164,7 @@ async function togglePlayerBlock(playerId, blocked) {
     if (!confirm(`Are you sure you want to ${action} this player?`)) return;
 
     try {
-        const response = await fetch(`${API_URL}/api/admin/players/block`, {
+        const response = await fetch("https://buna-game-zone.onrender.com/api/admin/players/block", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({
