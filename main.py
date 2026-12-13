@@ -12,7 +12,8 @@ WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
 BINGO_URL = "https://buna-bingo-backend.kibreabdaniel75.workers.dev/"
 KENO_URL = "https://keno-ndad.onrender.com"
 HOME_URL = "https://kibreabdaniel75-droid.github.io/buna-game-zone/"
-
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY")
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
 
@@ -84,6 +85,41 @@ async def open_wallet(chat_id, section):
 @app.get("/health")
 async def health():
     return {"status": "Buna Game Zone online"}
+
+@app.get("/wallet-health")
+async def wallet_health():
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase environment variables missing"
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/rest/v1/wallet_players",
+                params={"select": "id", "limit": "1"},
+                headers={
+                    "apikey": SUPABASE_SECRET_KEY
+                }
+            )
+
+        if response.status_code == 200:
+            return {
+                "status": "connected",
+                "database": "Buna Game Wallet"
+            }
+
+        raise HTTPException(
+            status_code=502,
+            detail=f"Supabase returned HTTP {response.status_code}"
+        )
+
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not reach Supabase"
+        )
 
 
 @app.post("/webhook")
