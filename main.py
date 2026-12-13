@@ -1001,6 +1001,47 @@ async def admin_block_player(request: Request):
         "message": "Player blocked" if blocked else "Player unblocked"
     }
 
+@app.post("/api/admin/players/transactions")
+async def admin_player_transactions(request: Request):
+    body = await request.json()
+    init_data = body.get("initData", "")
+
+    user = verify_telegram_init_data(init_data)
+    admin_id = user.get("id")
+
+    if not await is_wallet_admin(admin_id):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    player_id = str(body.get("player_id", "")).strip()
+
+    if not player_id:
+        raise HTTPException(status_code=400, detail="Player ID is required")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+    }
+
+    response = await httpx.AsyncClient().get(
+        f"{SUPABASE_URL}/rest/v1/wallet_transactions",
+        headers=headers,
+        params={
+            "select": "id,transaction_type,balance_type,amount,reference,description,status,created_at",
+            "player_id": f"eq.{player_id}",
+            "order": "created_at.desc",
+            "limit": "50"
+        },
+        timeout=20
+    )
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail="Could not load transactions")
+
+    return {
+        "success": True,
+        "transactions": response.json()
+    }
+
 
 # ==========================================
 # TELEGRAM BOT WEBHOOK
