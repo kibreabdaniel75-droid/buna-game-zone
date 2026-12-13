@@ -20,6 +20,7 @@ body {
     color: white;
     font-family: Arial, sans-serif;
     min-height: 100vh;
+    padding-bottom: 85px;
 }
 
 header {
@@ -100,6 +101,137 @@ header {
     font-size: 13px;
 }
 
+/* WALLET */
+
+.wallet-card {
+    background: linear-gradient(135deg, #292014, #111);
+    border: 1px solid #a77b2b;
+    border-radius: 17px;
+    padding: 22px;
+    margin-bottom: 15px;
+}
+
+.wallet-label {
+    color: #bbb;
+    font-size: 13px;
+}
+
+.wallet-balance {
+    color: #e2b957;
+    font-size: 30px;
+    font-weight: bold;
+    margin-top: 9px;
+}
+
+.balance-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.balance-box {
+    background: #171717;
+    border: 1px solid #383027;
+    border-radius: 14px;
+    padding: 17px 12px;
+}
+
+.balance-box strong {
+    display: block;
+    color: #e2b957;
+    font-size: 20px;
+    margin-top: 9px;
+}
+
+.wallet-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.wallet-button {
+    border: 1px solid #a77b2b;
+    border-radius: 12px;
+    padding: 16px 8px;
+    background: #171717;
+    color: #e2b957;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.wallet-button:active {
+    transform: scale(0.97);
+}
+
+.profile-card {
+    background: #171717;
+    border: 1px solid #383027;
+    border-radius: 15px;
+    padding: 20px;
+}
+
+.profile-row {
+    padding: 14px 0;
+    border-bottom: 1px solid #333;
+    color: #ccc;
+}
+
+.profile-row:last-child {
+    border-bottom: none;
+}
+
+.status-message {
+    color: #aaa;
+    font-size: 13px;
+    text-align: center;
+    padding: 20px 5px;
+}
+
+/* BOTTOM NAVIGATION */
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: #111;
+    border-top: 1px solid #493a23;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 10px 5px calc(10px + env(safe-area-inset-bottom));
+    z-index: 100;
+}
+
+.nav-item {
+    background: none;
+    border: none;
+    color: #888;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.nav-icon {
+    font-size: 22px;
+}
+
+.nav-item.active {
+    color: #e2b957;
+}
+
+.page {
+    display: none;
+}
+
+.page.active {
+    display: block;
+}
+
 footer {
     text-align: center;
     color: #777;
@@ -129,25 +261,108 @@ footer {
 
 <main class="container">
 
-    <h2 class="section-title">🎮 ጨዋታዎቻችን</h2>
+    <!-- GAMES PAGE -->
 
-    <div class="games">
+    <section id="gamesPage" class="page active">
 
-        <a class="game" href="https://t.me/BunaGameZoneBot?startapp=bingo">
-            <div class="game-icon">🎱</div>
-            <h2>ቡና ቢንጎ</h2>
-            <p>BUNA BINGO</p>
-            <span class="play">ጨዋታ ክፈት</span>
-        </a>
+        <h2 class="section-title">🎮 ጨዋታዎቻችን</h2>
 
-        <a class="game" href="https://t.me/BunaGameZoneBot/keno">
-            <div class="game-icon">🎯</div>
-            <h2>ቡና ኬኖ</h2>
-            <p>BUNA KENO</p>
-            <span class="play">ጨዋታ ክፈት</span>
-        </a>
+        <div class="games">
 
-    </div>
+            <a class="game" href="https://t.me/BunaGameZoneBot?startapp=bingo">
+                <div class="game-icon">🎱</div>
+                <h2>ቡና ቢንጎ</h2>
+                <p>BUNA BINGO</p>
+                <span class="play">ጨዋታ ክፈት</span>
+            </a>
+
+            <a class="game" href="https://t.me/BunaGameZoneBot/keno">
+                <div class="game-icon">🎯</div>
+                <h2>ቡና ኬኖ</h2>
+                <p>BUNA KENO</p>
+                <span class="play">ጨዋታ ክፈት</span>
+            </a>
+
+        </div>
+
+    </section>
+
+    <!-- WALLET PAGE -->
+
+    <section id="walletPage" class="page">
+
+        <h2 class="section-title">💰 BUNA WALLET</h2>
+
+        <div class="wallet-card">
+            <div class="wallet-label">Main Balance</div>
+            <div class="wallet-balance" id="mainBalance">
+                0 ETB
+            </div>
+        </div>
+
+        <div class="balance-grid">
+
+            <div class="balance-box">
+                <span class="wallet-label">Bonus Balance</span>
+                <strong id="bonusBalance">0 ETB</strong>
+            </div>
+
+            <div class="balance-box">
+                <span class="wallet-label">Wallet Status</span>
+                <strong id="walletStatus">...</strong>
+            </div>
+
+        </div>
+
+        <div class="wallet-actions">
+
+            <button class="wallet-button" onclick="comingSoon()">
+                📥 Deposit
+            </button>
+
+            <button class="wallet-button" onclick="comingSoon()">
+                📤 Withdraw
+            </button>
+
+            <button class="wallet-button" onclick="comingSoon()">
+                📜 Transactions
+            </button>
+
+            <button class="wallet-button" onclick="loadWallet()">
+                🔄 Refresh
+            </button>
+
+        </div>
+
+        <p class="status-message" id="walletMessage">
+            የWallet መረጃ በመጫን ላይ...
+        </p>
+
+    </section>
+
+    <!-- PROFILE PAGE -->
+
+    <section id="profilePage" class="page">
+
+        <h2 class="section-title">👤 PROFILE</h2>
+
+        <div class="profile-card">
+
+            <div class="profile-row">
+                Name: <strong id="profileName">Loading...</strong>
+            </div>
+
+            <div class="profile-row">
+                Telegram ID: <strong id="profileId">-</strong>
+            </div>
+
+            <div class="profile-row">
+                Account: <strong id="profileStatus">Checking...</strong>
+            </div>
+
+        </div>
+
+    </section>
 
 </main>
 
@@ -157,28 +372,68 @@ footer {
     © 2026 All Rights Reserved
 </footer>
 
-<script>
-async function registerWalletPlayer() {
-    const telegram = window.Telegram?.WebApp;
+<!-- BOTTOM NAVIGATION -->
 
-    // Registration requires an authenticated Telegram Mini App session.
+<nav class="bottom-nav">
+
+    <button class="nav-item active" onclick="showPage('games', this)">
+        <span class="nav-icon">🎮</span>
+        Games
+    </button>
+
+    <button class="nav-item" onclick="showPage('wallet', this)">
+        <span class="nav-icon">💰</span>
+        Wallet
+    </button>
+
+    <button class="nav-item" onclick="showPage('profile', this)">
+        <span class="nav-icon">👤</span>
+        Profile
+    </button>
+
+</nav>
+
+<script>
+
+const telegram = window.Telegram?.WebApp;
+
+function showPage(page, button) {
+
+    document.querySelectorAll(".page").forEach(item => {
+        item.classList.remove("active");
+    });
+
+    document.getElementById(page + "Page").classList.add("active");
+
+    document.querySelectorAll(".nav-item").forEach(item => {
+        item.classList.remove("active");
+    });
+
+    button.classList.add("active");
+
+    if (page === "wallet") {
+        loadWallet();
+    }
+}
+
+// ======================================
+// WALLET CONNECTION
+// ======================================
+
+async function loadWallet() {
+
+    const message = document.getElementById("walletMessage");
+
     if (!telegram || !telegram.initData) {
-        console.log("Game Zone opened outside Telegram. Wallet registration skipped.");
+        message.textContent =
+            "Wallet ለመጠቀም በTelegram ውስጥ ይክፈቱ።";
         return;
     }
 
-    telegram.ready();
-    telegram.expand();
-// Open Buna Bingo when Telegram sends startapp=bingo
-const startParam = telegram.initDataUnsafe?.start_param;
+    message.textContent = "የWallet መረጃ በመጫን ላይ...";
 
-if (startParam === "bingo") {
-    window.location.replace(
-        "https://buna-bingo-backend.kibreabdaniel75.workers.dev/"
-    );
-    return;
-}
     try {
+
         const response = await fetch(
             "https://buna-game-zone.onrender.com/api/wallet/register",
             {
@@ -195,21 +450,94 @@ if (startParam === "bingo") {
         const result = await response.json();
 
         if (!response.ok) {
-            console.error("Wallet registration failed:", result);
+
+            message.textContent =
+                "የWallet ምዝገባዎን ያጠናቅቁ። እባክዎ በBot ውስጥ ይመዝገቡ።";
+
+            document.getElementById("walletStatus").textContent =
+                "Not ready";
+
             return;
         }
 
-        console.log("Wallet player registered:", result);
-
-        // Keep the returned wallet information available to this page.
         window.BUNA_WALLET = result;
 
+        document.getElementById("mainBalance").textContent =
+            Number(result.wallet.main_balance).toLocaleString() + " ETB";
+
+        document.getElementById("bonusBalance").textContent =
+            Number(result.wallet.bonus_balance).toLocaleString() + " ETB";
+
+        document.getElementById("walletStatus").textContent =
+            "Active";
+
+        document.getElementById("profileName").textContent =
+            result.player.name;
+
+        document.getElementById("profileId").textContent =
+            result.player.telegram_id;
+
+        document.getElementById("profileStatus").textContent =
+            "Registered";
+
+        message.textContent = "✅ Wallet በትክክል ተገናኝቷል።";
+
     } catch (error) {
+
         console.error("Wallet connection error:", error);
+
+        message.textContent =
+            "የWallet ግንኙነት አልተሳካም። እንደገና ይሞክሩ።";
     }
 }
 
-registerWalletPlayer();
+// ======================================
+// COMING SOON
+// ======================================
+
+function comingSoon() {
+
+    telegram?.showAlert(
+        "ይህ አገልግሎት በቅርቡ ይጀምራል።"
+    );
+}
+
+// ======================================
+// STARTUP
+// ======================================
+
+if (telegram) {
+
+    telegram.ready();
+    telegram.expand();
+
+    const startParam =
+        telegram.initDataUnsafe?.start_param;
+
+    if (startParam === "bingo") {
+
+        window.location.replace(
+            "https://buna-bingo-backend.kibreabdaniel75.workers.dev/"
+        );
+
+    } else {
+
+        const user = telegram.initDataUnsafe?.user;
+
+        if (user) {
+
+            document.getElementById("profileName").textContent =
+                [user.first_name, user.last_name]
+                .filter(Boolean).join(" ");
+
+            document.getElementById("profileId").textContent =
+                user.id;
+        }
+
+        loadWallet();
+    }
+}
+
 </script>
 
 </body>
