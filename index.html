@@ -169,7 +169,15 @@ async function registerWalletPlayer() {
 
     telegram.ready();
     telegram.expand();
+// Open Buna Bingo when Telegram sends startapp=bingo
+const startParam = telegram.initDataUnsafe?.start_param;
 
+if (startParam === "bingo") {
+    window.location.replace(
+        "https://buna-bingo-backend.kibreabdaniel75.workers.dev/"
+    );
+    return;
+}
     try {
         const response = await fetch(
             "https://buna-game-zone.onrender.com/api/wallet/register",
