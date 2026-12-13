@@ -634,18 +634,38 @@ async def webhook(request: Request):
                 )
                 return {"ok": True}
 
+        
         await send_message(
             chat_id,
-            "🎉 ምዝገባዎ በተሳካ ሁኔታ ተጠናቋል!\n\n"
-            "✅ የስልክ ቁጥርዎ ተመዝግቧል።\n"
-            "✅ የBuna Wallet መለያዎ ተዘጋጅቷል።\n\n"
-            "አሁን ወደ Buna Game Zone መግባት ይችላሉ።",
+            (
+                "🔥 ምዝገባዎ በተሳካ ሁኔታ ተጠናቋል! "
+                "BUNA GAMES! 🎮\n\n"
+                "የሚፈልጉትን ጨዋታ ይምረጡ።\n\n"
+                "🎱 ቡና ቢንጎ\n"
+                "🎯 ቡና ኬኖ\n\n"
+                "መልካም ዕድል! 🍀"
+            )
+        )
+
+        await send_message(
+            chat_id,
+            "🎮 CHOOSE YOUR GAME",
             {
                 "inline_keyboard": [
                     [{
-                        "text": "🎮 ወደ Buna Game Zone ይግቡ",
+                        "text": "🚀 Open App / ዞን ክፈት",
                         "web_app": {"url": HOME_URL}
-                    }]
+                    }],
+                    [
+                        {
+                            "text": "🎱 BUNA BINGO",
+                            "web_app": {"url": BINGO_URL}
+                        },
+                        {
+                            "text": "🎯 BUNA KENO",
+                            "web_app": {"url": KENO_URL}
+                        }
+                    ]
                 ]
             }
         )
