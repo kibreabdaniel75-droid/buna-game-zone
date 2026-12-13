@@ -397,6 +397,205 @@ async def register_wallet(request: Request):
         }
     
 
+# ==========================================
+# BUNA WALLET ADMIN HELPERS
+# ==========================================
+
+async def is_wallet_admin(telegram_id):
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        return False
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.get(
+            f"{SUPABASE_URL}/rest/v1/wallet_admins",
+            params={
+                "telegram_id": f"eq.{telegram_id}",
+                "is_active": "eq.true",
+                "select": "telegram_id"
+            },
+            headers={
+                "apikey": SUPABASE_SECRET_KEY,
+                "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+            }
+        )
+
+    return (
+        response.status_code == 200
+        and len(response.json()) > 0
+    )
+
+
+async def show_admin_menu(chat_id):
+    await send_message(
+        chat_id,
+        "☕ BUNA WALLET ADMIN PANEL\n\n"
+        "Choose what you want to review:",
+        {
+            "inline_keyboard": [
+                [{
+                    "text": "💰 Pending Deposits",
+                    "callback_data": "admin:deposits"
+                }],
+                [{
+                    "text": "💸 Pending Withdrawals",
+                    "callback_data": "admin:withdrawals"
+                }]
+            ]
+        }
+    )
+
+
+async def show_pending_requests(chat_id, request_type):
+    if request_type == "deposits":
+        table = "wallet_deposits"
+        fields = (
+            "id,player_id,amount,payment_method,"
+            "payment_reference,status,created_at"
+        )
+    elif request_type == "withdrawals":
+        table = "wallet_withdrawals"
+        fields = (
+            "id,player_id,amount,payment_method,"
+            "account_name,account_number,status,created_at"
+        )
+    else:
+        return
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+    }
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.get(
+            f"{SUPABASE_URL}/rest/v1/{table}",
+            params={
+                "status": "eq.pending",
+                "select": fields,
+                "order": "created_at.asc",
+                "limit": "20"
+            },
+            headers=headers
+        )
+
+    if response.status_code != 200:
+        await send_message(chat_id, "⚠️ Could not load requests.")
+        return
+
+    requests = response.json()
+
+    if not requests:
+        await send_message(
+            chat_id,
+            f"✅ No pending {request_type}."
+        )
+        return
+
+    for item in requests:
+        request_id = item["id"]
+
+        if request_type == "deposits":
+            details = (
+                "💰 DEPOSIT REQUEST\n\n"
+                f"Amount: {item['amount']} ETB\n"
+                f"Method: {item.get('payment_method', '-')}\n"
+                f"Reference: {item.get('payment_reference', '-')}\n"
+                f"Player ID: {item['player_id']}\n"
+                f"Request ID: {request_id}"
+            )
+            prefix = "deposit"
+        else:
+            details = (
+                "💸 WITHDRAWAL REQUEST\n\n"
+                f"Amount: {item['amount']} ETB\n"
+                f"Method: {item.get('payment_method', '-')}\n"
+                f"Account name: {item.get('account_name', '-')}\n"
+                f"Account number: {item.get('account_number', '-')}\n"
+                f"Player ID: {item['player_id']}\n"
+                f"Request ID: {request_id}"
+            )
+            prefix = "withdrawal"
+
+        await send_message(
+            chat_id,
+            details,
+            {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "✅ Approve",
+                            "callback_data": f"admin:approve:{prefix}:{request_id}"
+                        },
+                        {
+                            "text": "❌ Reject",
+                            "callback_data": f"admin:reject:{prefix}:{request_id}"
+                        }
+                    ]
+                ]
+            }
+        )
+
+
+async def review_admin_request(
+    request_id,
+    admin_id,
+    request_type,
+    decision
+):
+    function_name = (
+        "review_wallet_deposit"
+        if request_type == "deposit"
+        else "review_wallet_withdrawal"
+    )
+
+    payload = {
+        "p_request_id": request_id,
+        "p_admin_id": admin_id,
+        "p_decision": decision,
+        "p_note": f"Reviewed by Telegram admin {admin_id}"
+    }
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/{function_name}",
+            headers={
+                "apikey": SUPABASE_SECRET_KEY,
+                "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+                "Content-Type": "application/json"
+            },
+            json=payload
+        )
+
+    if response.status_code not in (200, 201):
+        return False, response.text
+
+    return True, response.json()
+
+
+async def complete_admin_withdrawal(
+    request_id,
+    admin_id
+):
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/complete_wallet_withdrawal",
+            headers={
+                "apikey": SUPABASE_SECRET_KEY,
+                "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "p_request_id": request_id,
+                "p_admin_id": admin_id,
+                "p_note": f"Payment manually completed by admin {admin_id}"
+            }
+        )
+
+    if response.status_code not in (200, 201):
+        return False, response.text
+
+    return True, response.json()
+
 
 # ==========================================
 # TELEGRAM BOT WEBHOOK
@@ -436,6 +635,111 @@ async def webhook(request: Request):
             "answerCallbackQuery",
             {"callback_query_id": callback["id"]}
         )
+
+        
+        # ======================================
+        # ADMIN PANEL CALLBACKS
+        # ======================================
+
+        if callback_data and callback_data.startswith("admin:"):
+
+            if not await is_wallet_admin(telegram_id):
+                await send_message(
+                    chat_id,
+                    "⛔ You are not authorized to use the admin panel."
+                )
+                return {"ok": True}
+
+            if callback_data == "admin:deposits":
+                await show_pending_requests(chat_id, "deposits")
+                return {"ok": True}
+
+            if callback_data == "admin:withdrawals":
+                await show_pending_requests(chat_id, "withdrawals")
+                return {"ok": True}
+
+            parts = callback_data.split(":")
+
+            if len(parts) == 4:
+                action = parts[1]
+                request_type = parts[2]
+                request_id = parts[3]
+
+                if action in ("approve", "reject") and request_type in (
+                    "deposit", "withdrawal"
+                ):
+
+                    decision = (
+                        "approved" if action == "approve"
+                        else "rejected"
+                    )
+
+                    success, result = await review_admin_request(
+                        request_id,
+                        telegram_id,
+                        request_type,
+                        decision
+                    )
+
+                    if success:
+                        await send_message(
+                            chat_id,
+                            f"✅ {request_type.title()} "
+                            f"{decision} successfully.\n\n"
+                            f"Amount: {result.get('amount')} ETB"
+                        )
+
+                        if (
+                            request_type == "withdrawal"
+                            and decision == "approved"
+                        ):
+                            await send_message(
+                                chat_id,
+                                "💸 Withdrawal approved.\n"
+                                "After manually sending the payment, "
+                                "confirm it below.",
+                                {
+                                    "inline_keyboard": [[
+                                        {
+                                            "text": "✅ Mark as Paid",
+                                            "callback_data":
+                                                f"admin:complete:withdrawal:{request_id}"
+                                        }
+                                    ]]
+                                }
+                            )
+                    else:
+                        await send_message(
+                            chat_id,
+                            "⚠️ Request could not be processed.\n"
+                            "It may already have been reviewed."
+                        )
+
+                    return {"ok": True}
+
+                if action == "complete" and request_type == "withdrawal":
+
+                    success, result = await complete_admin_withdrawal(
+                        request_id,
+                        telegram_id
+                    )
+
+                    if success:
+                        await send_message(
+                            chat_id,
+                            "✅ Withdrawal marked as completed.\n"
+                            f"Amount: {result.get('amount')} ETB"
+                        )
+                    else:
+                        await send_message(
+                            chat_id,
+                            "⚠️ Could not complete this withdrawal. "
+                            "Check its status."
+                        )
+
+                    return {"ok": True}
+
+            return {"ok": True}
 
         if callback_data == "verify_channel":
 
@@ -678,6 +982,25 @@ async def webhook(request: Request):
 
     command = text.split()[0].split("@")[0].lower()
 
+    # ======================================
+    # ADMIN COMMAND
+    # ======================================
+
+    if command == "/admin":
+
+        sender_id = message.get("from", {}).get("id")
+
+        if not await is_wallet_admin(sender_id):
+            await send_message(
+                chat_id,
+                "⛔ You are not authorized to use the admin panel."
+            )
+            return {"ok": True}
+
+        await show_admin_menu(chat_id)
+        return {"ok": True}
+
+    
     # ======================================
     # START
     # ======================================
