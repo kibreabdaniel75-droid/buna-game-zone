@@ -320,7 +320,8 @@ async def register_wallet(request: Request):
         )
 
     headers = {
-        "apikey": SUPABASE_SECRET_KEY
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
     }
 
     async with httpx.AsyncClient(timeout=20) as client:
@@ -360,6 +361,23 @@ async def register_wallet(request: Request):
 
         player_id = player["id"]
 
+        # CHECK ADMIN STATUS
+
+        admin_response = await client.get(
+            f"{SUPABASE_URL}/rest/v1/wallet_admins",
+            params={
+                "telegram_id": f"eq.{telegram_id}",
+                "is_active": "eq.true",
+                "select": "telegram_id"
+            },
+            headers=headers
+        )
+
+        is_admin = (
+            admin_response.status_code == 200
+            and len(admin_response.json()) > 0
+        )
+
         # FIND EXISTING WALLET
 
         account_response = await client.get(
@@ -388,6 +406,7 @@ async def register_wallet(request: Request):
         return {
             "success": True,
             "message": "Wallet verified successfully",
+            "is_admin": is_admin,
             "player": {
                 "id": player_id,
                 "telegram_id": telegram_id,
@@ -395,6 +414,8 @@ async def register_wallet(request: Request):
             },
             "wallet": accounts[0]
         }
+
+
     
 
 # ==========================================
