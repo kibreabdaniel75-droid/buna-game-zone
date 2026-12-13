@@ -402,14 +402,18 @@ footer {
             </p>
         </div>
 
-        <div class="admin-card">
-            <h3>📥 Pending Deposits</h3>
-            <p>Review and manage player deposit requests.</p>
-            <button class="wallet-button" style="width:100%;"
-                onclick="adminComingSoon()">
-                View Deposits
-            </button>
-        </div>
+        
+<div class="admin-card">
+    <h3>📥 Pending Deposits</h3>
+    <p>Review and manage player deposit requests.</p>
+
+    <button class="wallet-button" style="width:100%;"
+        onclick="loadPendingDeposits()">
+        View Deposits
+    </button>
+
+    <div id="depositList" style="margin-top:15px;"></div>
+</div>
 
         <div class="admin-card">
             <h3>📤 Pending Withdrawals</h3>
@@ -640,6 +644,170 @@ function backToWallet() {
     document.getElementById("walletPage").classList.add("active");
 }
 
+// ======================================
+// LOAD PENDING DEPOSITS
+// ======================================
+
+async function loadPendingDeposits() {
+
+    const list = document.getElementById("depositList");
+
+    if (window.BUNA_WALLET?.is_admin !== true) {
+        telegram?.showAlert("Unauthorized access");
+        return;
+    }
+
+    list.textContent = "Loading pending deposits...";
+
+    try {
+
+        const response = await fetch(
+            "https://buna-game-zone.onrender.com/api/admin/deposits/pending",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    initData: telegram.initData
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Could not load deposits");
+        }
+
+        list.innerHTML = "";
+
+        if (!result.deposits || result.deposits.length === 0) {
+            list.textContent = "No pending deposits.";
+            return;
+        }
+
+        result.deposits.forEach(deposit => {
+
+            const card = document.createElement("div");
+
+            card.style.cssText =
+                "background:#080808;border:1px solid #493a23;" +
+                "border-radius:12px;padding:13px;margin-top:12px;";
+
+            const title = document.createElement("h3");
+            title.style.color = "#e2b957";
+            title.textContent =
+                Number(deposit.amount).toLocaleString() + " ETB";
+
+            const details = document.createElement("p");
+            details.style.cssText =
+                "color:#aaa;font-size:12px;line-height:1.8;margin-top:8px;";
+
+            details.textContent =
+                "Player ID: " + deposit.player_id +
+                "\nMethod: " + deposit.payment_method +
+                "\nReference: " + (deposit.payment_reference || "-") +
+                "\nStatus: " + deposit.status;
+
+            const actions = document.createElement("div");
+            actions.style.cssText =
+                "display:grid;grid-template-columns:1fr 1fr;" +
+                "gap:10px;margin-top:12px;";
+
+            const approve = document.createElement("button");
+            approve.className = "wallet-button";
+            approve.textContent = "✅ Approve";
+            approve.style.background = "#17351f";
+
+            approve.onclick = () =>
+                reviewDeposit(deposit.id, "approved", approve, reject);
+
+            const reject = document.createElement("button");
+            reject.className = "wallet-button";
+            reject.textContent = "❌ Reject";
+            reject.style.borderColor = "#773333";
+
+            reject.onclick = () =>
+                reviewDeposit(deposit.id, "rejected", approve, reject);
+
+            actions.appendChild(approve);
+            actions.appendChild(reject);
+
+            card.appendChild(title);
+            card.appendChild(details);
+            card.appendChild(actions);
+
+            list.appendChild(card);
+        });
+
+    } catch (error) {
+
+        console.error(error);
+        list.textContent = "Error: " + error.message;
+    }
+}
+
+// ======================================
+// REVIEW DEPOSIT
+// ======================================
+
+async function reviewDeposit(requestId, decision, approveButton, rejectButton) {
+
+    const action = decision === "approved" ? "approve" : "reject";
+
+    if (!confirm("Are you sure you want to " + action + " this deposit?")) {
+        return;
+    }
+
+    approveButton.disabled = true;
+    rejectButton.disabled = true;
+
+    try {
+
+        const response = await fetch(
+            "https://buna-game-zone.onrender.com/api/admin/deposits/review",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    initData: telegram.initData,
+                    request_id: requestId,
+                    decision: decision
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Deposit review failed");
+        }
+
+        telegram?.showAlert(
+            decision === "approved"
+                ? "Deposit approved successfully."
+                : "Deposit rejected successfully."
+        );
+
+        await loadPendingDeposits();
+
+        if (typeof loadWallet === "function") {
+            await loadWallet();
+        }
+
+    } catch (error) {
+
+        approveButton.disabled = false;
+        rejectButton.disabled = false;
+
+        telegram?.showAlert(error.message);
+    }
+}
+
+    
 // ======================================
 // ADMIN PLACEHOLDER
 // ======================================
