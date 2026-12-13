@@ -189,6 +189,36 @@ header {
     padding: 20px 5px;
 }
 
+.admin-card {
+    background: #171717;
+    border: 1px solid #a77b2b;
+    border-radius: 15px;
+    padding: 18px;
+    margin-bottom: 14px;
+}
+
+.admin-card h3 {
+    color: #e2b957;
+    font-size: 16px;
+    margin-bottom: 9px;
+}
+
+.admin-card p {
+    color: #999;
+    font-size: 13px;
+    margin-bottom: 15px;
+}
+
+.admin-back {
+    background: none;
+    border: 1px solid #a77b2b;
+    color: #e2b957;
+    padding: 10px 15px;
+    border-radius: 9px;
+    margin-bottom: 15px;
+    cursor: pointer;
+}
+
 /* BOTTOM NAVIGATION */
 
 .bottom-nav {
@@ -295,9 +325,7 @@ footer {
 
         <div class="wallet-card">
             <div class="wallet-label">Main Balance</div>
-            <div class="wallet-balance" id="mainBalance">
-                0 ETB
-            </div>
+            <div class="wallet-balance" id="mainBalance">0 ETB</div>
         </div>
 
         <div class="balance-grid">
@@ -334,8 +362,84 @@ footer {
 
         </div>
 
+        <!-- ADMIN BUTTON -->
+
+        <div id="walletAdminSection" style="display:none; margin-top:15px;">
+
+            <button
+                class="wallet-button"
+                style="width:100%; background:#292014;"
+                onclick="openWalletAdmin()"
+            >
+                🛡️ WALLET ADMIN PANEL
+            </button>
+
+        </div>
+
         <p class="status-message" id="walletMessage">
             የWallet መረጃ በመጫን ላይ...
+        </p>
+
+    </section>
+
+    <!-- ADMIN PAGE -->
+
+    <section id="adminPage" class="page">
+
+        <button class="admin-back" onclick="backToWallet()">
+            ← Back to Wallet
+        </button>
+
+        <h2 class="section-title">🛡️ WALLET ADMIN PANEL</h2>
+
+        <div class="wallet-card">
+            <div class="wallet-label">Administrator Access</div>
+            <div class="wallet-balance" style="font-size:22px;">
+                ACTIVE
+            </div>
+            <p style="color:#aaa; font-size:12px; margin-top:8px;">
+                Buna Game Zone Wallet Management
+            </p>
+        </div>
+
+        <div class="admin-card">
+            <h3>📥 Pending Deposits</h3>
+            <p>Review and manage player deposit requests.</p>
+            <button class="wallet-button" style="width:100%;"
+                onclick="adminComingSoon()">
+                View Deposits
+            </button>
+        </div>
+
+        <div class="admin-card">
+            <h3>📤 Pending Withdrawals</h3>
+            <p>Review and manage player withdrawal requests.</p>
+            <button class="wallet-button" style="width:100%;"
+                onclick="adminComingSoon()">
+                View Withdrawals
+            </button>
+        </div>
+
+        <div class="admin-card">
+            <h3>👥 Player Management</h3>
+            <p>Manage registered wallet players.</p>
+            <button class="wallet-button" style="width:100%;"
+                onclick="adminComingSoon()">
+                Manage Players
+            </button>
+        </div>
+
+        <div class="admin-card">
+            <h3>💰 Wallet Management</h3>
+            <p>Wallet balance management and administration.</p>
+            <button class="wallet-button" style="width:100%;"
+                onclick="adminComingSoon()">
+                Manage Wallets
+            </button>
+        </div>
+
+        <p class="status-message" id="adminMessage">
+            Admin panel ready. Management actions will be connected next.
         </p>
 
     </section>
@@ -409,7 +513,9 @@ function showPage(page, button) {
         item.classList.remove("active");
     });
 
-    button.classList.add("active");
+    if (button) {
+        button.classList.add("active");
+    }
 
     if (page === "wallet") {
         loadWallet();
@@ -451,6 +557,9 @@ async function loadWallet() {
 
         if (!response.ok) {
 
+            document.getElementById("walletAdminSection").style.display =
+                "none";
+
             message.textContent =
                 "የWallet ምዝገባዎን ያጠናቅቁ። እባክዎ በBot ውስጥ ይመዝገቡ።";
 
@@ -480,15 +589,66 @@ async function loadWallet() {
         document.getElementById("profileStatus").textContent =
             "Registered";
 
+        // SHOW ADMIN BUTTON ONLY FOR VERIFIED ADMINS
+
+        document.getElementById("walletAdminSection").style.display =
+            result.is_admin === true ? "block" : "none";
+
         message.textContent = "✅ Wallet በትክክል ተገናኝቷል።";
 
     } catch (error) {
 
         console.error("Wallet connection error:", error);
 
+        document.getElementById("walletAdminSection").style.display =
+            "none";
+
         message.textContent =
             "የWallet ግንኙነት አልተሳካም። እንደገና ይሞክሩ።";
     }
+}
+
+// ======================================
+// OPEN ADMIN PANEL
+// ======================================
+
+function openWalletAdmin() {
+
+    if (window.BUNA_WALLET?.is_admin !== true) {
+        telegram?.showAlert("⛔ Unauthorized access");
+        return;
+    }
+
+    document.querySelectorAll(".page").forEach(item => {
+        item.classList.remove("active");
+    });
+
+    document.getElementById("adminPage").classList.add("active");
+
+}
+
+// ======================================
+// RETURN TO WALLET
+// ======================================
+
+function backToWallet() {
+
+    document.querySelectorAll(".page").forEach(item => {
+        item.classList.remove("active");
+    });
+
+    document.getElementById("walletPage").classList.add("active");
+}
+
+// ======================================
+// ADMIN PLACEHOLDER
+// ======================================
+
+function adminComingSoon() {
+
+    telegram?.showAlert(
+        "ይህ የAdmin አገልግሎት በቀጣይ ይገናኛል።"
+    );
 }
 
 // ======================================
