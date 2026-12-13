@@ -762,7 +762,7 @@ async def admin_pending_withdrawals(request: Request):
         response = await client.get(
             f"{SUPABASE_URL}/rest/v1/wallet_withdrawals",
             params={
-                "status": "eq.pending",
+                "status": "in.(pending,approved)",
                 "select": "id,player_id,amount,payment_method,account_name,account_number,status,created_at",
                 "order": "created_at.desc",
                 "limit": "50"
