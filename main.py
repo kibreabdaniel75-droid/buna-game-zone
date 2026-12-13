@@ -893,6 +893,114 @@ async def admin_complete_withdrawal(request: Request):
         }
 
 
+@app.post("/api/admin/players/search")
+async def admin_search_players(request: Request):
+    body = await request.json()
+    init_data = body.get("initData", "")
+
+    user = verify_telegram_init_data(init_data)
+    telegram_id = user.get("id")
+
+    if not await is_wallet_admin(telegram_id):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    query = str(body.get("query", "")).strip()
+
+    if not query:
+        return {"success": True, "players": []}
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+    }
+
+    url = f"{SUPABASE_URL}/rest/v1/wallet_players"
+
+    params = {
+        "select": "id,telegram_id,telegram_name,phone_number,is_blocked,created_at",
+        "limit": "30",
+        "order": "created_at.desc"
+    }
+
+    if query.isdigit():
+        params["telegram_id"] = f"eq.{query}"
+    else:
+        safe_query = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params["telegram_name"] = f"ilike.*{safe_query}*"
+
+    response = await httpx.AsyncClient().get(
+        url, headers=headers, params=params, timeout=20
+    )
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=500, detail="Player search failed")
+
+    players = response.json()
+
+    for player in players:
+        account_response = await httpx.AsyncClient().get(
+            f"{SUPABASE_URL}/rest/v1/wallet_accounts",
+            headers=headers,
+            params={
+                "select": "main_balance,bonus_balance",
+                "player_id": f"eq.{player['id']}",
+                "limit": "1"
+            },
+            timeout=20
+        )
+
+        accounts = account_response.json() if account_response.status_code == 200 else []
+        player["main_balance"] = accounts[0]["main_balance"] if accounts else 0
+        player["bonus_balance"] = accounts[0]["bonus_balance"] if accounts else 0
+
+    return {"success": True, "players": players}
+
+
+@app.post("/api/admin/players/block")
+async def admin_block_player(request: Request):
+    body = await request.json()
+    init_data = body.get("initData", "")
+
+    user = verify_telegram_init_data(init_data)
+    admin_id = user.get("id")
+
+    if not await is_wallet_admin(admin_id):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    player_id = str(body.get("player_id", "")).strip()
+    blocked = body.get("blocked")
+
+    if not player_id or not isinstance(blocked, bool):
+        raise HTTPException(status_code=400, detail="Invalid player information")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+    }
+
+    response = await httpx.AsyncClient().patch(
+        f"{SUPABASE_URL}/rest/v1/wallet_players",
+        headers=headers,
+        params={"id": f"eq.{player_id}"},
+        json={"is_blocked": blocked},
+        timeout=20
+    )
+
+    if response.status_code not in (200, 204):
+        raise HTTPException(status_code=500, detail="Could not update player")
+
+    updated = response.json() if response.status_code == 200 else []
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Player not found")
+
+    return {
+        "success": True,
+        "message": "Player blocked" if blocked else "Player unblocked"
+    }
+
 
 # ==========================================
 # TELEGRAM BOT WEBHOOK
