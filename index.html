@@ -446,11 +446,11 @@ footer {
             <h3>💰 Wallet Management</h3>
             <p>Wallet balance management and administration.</p>
             <button class="wallet-button" style="width:100%;"
-                onclick="adminComingSoon()">
-                Manage Wallets
+    onclick="openWalletManagement()">
+    Manage Wallets
             </button>
         </div>
-
+<div id="walletManagementSection"></div>
         <p class="status-message" id="adminMessage">
             Admin panel ready. Management actions will be connected next.
         </p>
@@ -513,7 +513,7 @@ footer {
 <script>
 
 const telegram = window.Telegram?.WebApp;
-
+let selectedWalletPlayer = null;
 function showPage(page, button) {
 
     document.querySelectorAll(".page").forEach(item => {
@@ -1302,9 +1302,250 @@ async function loadPlayerTransactions(playerId, playerName) {
 }
 
     
-function adminComingSoon() {
-    telegram?.showAlert("This admin feature will be connected soon.");
+
+function openWalletManagement() {
+    if (window.BUNA_WALLET?.is_admin !== true) {
+        telegram?.showAlert("Unauthorized access");
+        return;
+    }
+
+    const section = document.getElementById("walletManagementSection");
+
+    section.innerHTML = `
+        <div class="admin-card">
+            <h3>💰 Wallet Management</h3>
+            <p>Search for a player to manage their balance.</p>
+
+            <input id="walletManageSearch"
+                placeholder="Telegram ID or player name"
+                style="width:100%;padding:13px;background:#111;color:white;border:1px solid #d6ad55;border-radius:8px;margin-bottom:10px;">
+
+            <button class="wallet-button" style="width:100%;"
+                onclick="searchWalletPlayers()">
+                SEARCH PLAYERS
+            </button>
+
+            <div id="walletManageResults" style="margin-top:15px;"></div>
+        </div>
+    `;
+
+    selectedWalletPlayer = null;
 }
+
+async function searchWalletPlayers() {
+    const query = document.getElementById("walletManageSearch").value.trim();
+    const results = document.getElementById("walletManageResults");
+
+    if (!query) {
+        telegram?.showAlert("Enter a Telegram ID or player name.");
+        return;
+    }
+
+    results.textContent = "Searching players...";
+
+    try {
+        const response = await fetch(
+            "https://buna-game-zone.onrender.com/api/admin/players/search",
+            {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({
+                    initData: telegram?.initData || "",
+                    query
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.detail || "Search failed");
+        }
+
+        results.innerHTML = "";
+
+        if (!data.players.length) {
+            results.textContent = "No players found.";
+            return;
+        }
+
+        data.players.forEach(player => {
+            const card = document.createElement("div");
+            card.style.cssText =
+                "background:#080808;border:1px solid #493a23;" +
+                "border-radius:10px;padding:13px;margin-top:10px;";
+
+            const name = document.createElement("h4");
+            name.style.color = "#e2b957";
+            name.textContent = player.telegram_name || "Unknown";
+
+            const details = document.createElement("p");
+            details.style.cssText =
+                "color:#aaa;font-size:12px;line-height:1.8;margin:8px 0;";
+            details.textContent =
+                "Telegram ID: " + player.telegram_id +
+                "\nMain: " + player.main_balance + " ETB" +
+                "\nBonus: " + player.bonus_balance + " ETB";
+
+            const selectButton = document.createElement("button");
+            selectButton.className = "wallet-button";
+            selectButton.style.width = "100%";
+            selectButton.textContent = "SELECT PLAYER";
+            selectButton.onclick = () => selectWalletPlayer(player);
+
+            card.append(name, details, selectButton);
+            results.appendChild(card);
+        });
+
+    } catch (error) {
+        results.textContent = "Error: " + error.message;
+    }
+}
+
+function selectWalletPlayer(player) {
+    selectedWalletPlayer = player;
+
+    const results = document.getElementById("walletManageResults");
+
+    results.innerHTML = `
+        <div class="admin-card">
+            <h3>Selected Player</h3>
+            <p id="walletSelectedName"></p>
+            <p id="walletSelectedBalances"></p>
+
+            <label style="color:#d6ad55;">Action</label>
+            <select id="walletAction"
+                style="width:100%;padding:12px;margin:8px 0;background:#111;color:white;border:1px solid #a77b2b;border-radius:8px;">
+                <option value="credit">Add Balance</option>
+                <option value="debit">Deduct Balance</option>
+            </select>
+
+            <label style="color:#d6ad55;">Balance Type</label>
+            <select id="walletBalanceType"
+                style="width:100%;padding:12px;margin:8px 0;background:#111;color:white;border:1px solid #a77b2b;border-radius:8px;">
+                <option value="main">Main Balance</option>
+                <option value="bonus">Bonus Balance</option>
+            </select>
+
+            <label style="color:#d6ad55;">Amount (ETB)</label>
+            <input id="walletAdjustAmount" type="number" min="0.01" step="0.01"
+                placeholder="Enter amount"
+                style="width:100%;padding:12px;margin:8px 0;background:#111;color:white;border:1px solid #a77b2b;border-radius:8px;">
+
+            <label style="color:#d6ad55;">Reason</label>
+            <textarea id="walletAdjustReason"
+                placeholder="Reason for this adjustment"
+                style="width:100%;padding:12px;margin:8px 0;background:#111;color:white;border:1px solid #a77b2b;border-radius:8px;min-height:80px;"></textarea>
+
+            <button id="walletAdjustButton" class="wallet-button"
+                style="width:100%;margin-top:10px;"
+                onclick="adjustWalletBalance()">
+                CONFIRM ADJUSTMENT
+            </button>
+
+            <p id="walletAdjustMessage"
+                style="color:#d6ad55;margin-top:12px;font-size:13px;"></p>
+        </div>
+    `;
+
+    document.getElementById("walletSelectedName").textContent =
+        player.telegram_name || "Unknown";
+
+    document.getElementById("walletSelectedBalances").textContent =
+        "Main: " + player.main_balance + " ETB | Bonus: " +
+        player.bonus_balance + " ETB";
+}
+
+async function adjustWalletBalance() {
+    if (!selectedWalletPlayer) {
+        telegram?.showAlert("Select a player first.");
+        return;
+    }
+
+    const action = document.getElementById("walletAction").value;
+    const balanceType = document.getElementById("walletBalanceType").value;
+    const amount = Number(document.getElementById("walletAdjustAmount").value);
+    const reason = document.getElementById("walletAdjustReason").value.trim();
+    const button = document.getElementById("walletAdjustButton");
+    const message = document.getElementById("walletAdjustMessage");
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+        telegram?.showAlert("Enter a valid amount.");
+        return;
+    }
+
+    if (!reason) {
+        telegram?.showAlert("Enter a reason.");
+        return;
+    }
+
+    const actionText = action === "credit" ? "add" : "deduct";
+
+    if (!confirm(
+        "Are you sure you want to " + actionText + " " +
+        amount + " ETB to/from this player's " +
+        balanceType + " balance?"
+    )) {
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "PROCESSING...";
+    message.textContent = "";
+
+    try {
+        const response = await fetch(
+            "https://buna-game-zone.onrender.com/api/admin/wallet/adjust",
+            {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({
+                    initData: telegram?.initData || "",
+                    player_id: selectedWalletPlayer.id,
+                    action,
+                    balance_type: balanceType,
+                    amount,
+                    reason
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.detail || "Wallet adjustment failed");
+        }
+
+        const newBalance = data.result.new_balance;
+
+        message.textContent =
+            "✅ Adjustment successful. New " +
+            balanceType + " balance: " +
+            Number(newBalance).toLocaleString() + " ETB";
+
+        telegram?.showAlert("Wallet adjustment completed successfully.");
+
+        if (balanceType === "main") {
+            selectedWalletPlayer.main_balance = newBalance;
+        } else {
+            selectedWalletPlayer.bonus_balance = newBalance;
+        }
+
+        document.getElementById("walletSelectedBalances").textContent =
+            "Main: " + selectedWalletPlayer.main_balance +
+            " ETB | Bonus: " + selectedWalletPlayer.bonus_balance + " ETB";
+
+        document.getElementById("walletAdjustAmount").value = "";
+        document.getElementById("walletAdjustReason").value = "";
+
+    } catch (error) {
+        message.textContent = "❌ " + error.message;
+    } finally {
+        button.disabled = false;
+        button.textContent = "CONFIRM ADJUSTMENT";
+    }
+}
+
 
 // ======================================
 // COMING SOON
