@@ -956,6 +956,82 @@ async def admin_search_players(request: Request):
     return {"success": True, "players": players}
 
 
+@app.post("/api/admin/wallet/adjust")
+async def admin_adjust_wallet(request: Request):
+    body = await request.json()
+    init_data = body.get("initData", "")
+
+    user = verify_telegram_init_data(init_data)
+    admin_id = user.get("id")
+
+    if not await is_wallet_admin(admin_id):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    player_id = str(body.get("player_id", "")).strip()
+    action = str(body.get("action", "")).strip().lower()
+    balance_type = str(body.get("balance_type", "")).strip().lower()
+    reason = str(body.get("reason", "")).strip()
+
+    try:
+        amount = float(body.get("amount"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid amount")
+
+    if not player_id:
+        raise HTTPException(status_code=400, detail="Player ID required")
+
+    if action not in ("credit", "debit"):
+        raise HTTPException(status_code=400, detail="Invalid action")
+
+    if balance_type not in ("main", "bonus"):
+        raise HTTPException(status_code=400, detail="Invalid balance type")
+
+    if not amount > 0 or amount == float("inf"):
+        raise HTTPException(status_code=400, detail="Amount must be greater than zero")
+
+    if not reason or len(reason) > 500:
+        raise HTTPException(status_code=400, detail="A reason is required (maximum 500 characters)")
+
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "p_player_id": player_id,
+        "p_admin_id": admin_id,
+        "p_action": action,
+        "p_balance_type": balance_type,
+        "p_amount": amount,
+        "p_reason": reason
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{SUPABASE_URL}/rest/v1/rpc/admin_adjust_wallet",
+            headers=headers,
+            json=payload,
+            timeout=20
+        )
+
+    if response.status_code != 200:
+        try:
+            error = response.json()
+            detail = error.get("message", "Wallet adjustment failed")
+        except Exception:
+            detail = "Wallet adjustment failed"
+
+        raise HTTPException(status_code=400, detail=detail)
+
+    result = response.json()
+
+    return {
+        "success": True,
+        "result": result
+    }
+
+
 @app.post("/api/admin/players/block")
 async def admin_block_player(request: Request):
     body = await request.json()
